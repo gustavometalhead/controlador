@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Marcador Dinámico OBS</title>
+    <style>
+        body { 
+            background: rgba(0, 0, 0, 0); 
+            margin: 0;
+            padding: 0;
+            overflow: hidden; 
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+        }
+
+        #marcador-container {
+            display: flex;
+            align-items: center;
+            background-color: rgba(50, 50, 50, 0.9);
+            border-radius: 10px;
+            padding: 10px 20px;
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-size: 24px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+            margin-top: 50px; 
+        }
+
+        .equipo {
+            display: flex;
+            align-items: center;
+            margin: 0 15px;
+        }
+
+        .siglas {
+            font-weight: bold;
+            margin: 0 10px;
+        }
+
+        .goles {
+            background-color: #38a169; 
+            padding: 5px 10px;
+            border-radius: 5px;
+            font-weight: bold;
+            font-size: 1.2em;
+            /* Transición para la animación de gol */
+            transition: background-color 0.3s ease-in-out, transform 0.2s ease-out; 
+        }
+
+        /* Clase para destacar el gol */
+        .goles-highlight {
+            background-color: #ffcc00 !important; /* Amarillo para destacar */
+            color: black !important;
+            transform: scale(1.1); /* Ligeramente más grande */
+        }
+        
+        .logo {
+            height: 30px; /* Tamaño del logo */
+        }
+
+        #separador {
+            margin: 0 15px;
+            text-align: center;
+        }
+
+        #tiempo-container {
+            font-size: 0.8em;
+            font-weight: bold;
+        }
+        
+        #tiempo-agregado {
+            color: #ffcc00; 
+            font-size: 0.7em;
+            display: none; 
+            margin-left: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div id="marcador-container">
+        <div class="equipo">
+            <img id="local-logo" src="" alt="Logo Local" class="logo" style="margin-right: 10px;">
+            <span id="local-siglas" class="siglas">EQL</span>
+            <span id="local-goles" class="goles">0</span>
+        </div>
+
+        <div id="separador">
+            <div id="periodo">1T</div>
+            <div id="tiempo-container">
+                <span id="tiempo">00:00</span>
+                <span id="tiempo-agregado">+0</span>
+            </div>
+        </div>
+
+        <div class="equipo">
+            <span id="visitante-goles" class="goles">0</span>
+            <span id="visitante-siglas" class="siglas">EQV</span>
+            <img id="visitante-logo" src="" alt="Logo Visitante" class="logo" style="margin-left: 10px;">
+        </div>
+    </div>
+
+    <script>
+        let previousData = { local_goles: 0, visitante_goles: 0 }; 
+
+        async function fetchAndUpdateMarcador() {
+            try {
+                const response = await fetch('http://localhost:3000/api/marcador-actual'); 
+                const data = await response.json();
+                
+                const localGolesElement = document.getElementById('local-goles');
+                const visitanteGolesElement = document.getElementById('visitante-goles');
+                
+                // --- Lógica de Animación de Gol (Sin Cambios) ---
+                if (data.local_goles > previousData.local_goles) {
+                    localGolesElement.classList.add('goles-highlight');
+                    setTimeout(() => { localGolesElement.classList.remove('goles-highlight'); }, 1000);
+                }
+                if (data.visitante_goles > previousData.visitante_goles) {
+                    visitanteGolesElement.classList.add('goles-highlight');
+                    setTimeout(() => { visitanteGolesElement.classList.remove('goles-highlight'); }, 1000);
+                }
+
+                // Actualiza datos de texto y números
+                localGolesElement.textContent = data.local_goles;
+                visitanteGolesElement.textContent = data.visitante_goles;
+                document.getElementById('local-siglas').textContent = data.local_siglas;
+                document.getElementById('visitante-siglas').textContent = data.visitante_siglas;
+                document.getElementById('tiempo').textContent = data.tiempo;
+                document.getElementById('periodo').textContent = data.periodo;
+                document.getElementById('local-logo').src = data.local_logo;
+                document.getElementById('visitante-logo').src = data.visitante_logo;
+
+                // --- MANEJO DEL TIEMPO AGREGADO DINÁMICO (MODIFICADO) ---
+                const agregadoElement = document.getElementById('tiempo-agregado');
+                
+                // data.tiempo_agregado ahora contiene los SEGUNDOS excedentes (si los hay)
+                if (data.tiempo_agregado > 0) {
+                    const excedenteSeconds = data.tiempo_agregado;
+                    const minutes = Math.floor(excedenteSeconds / 60).toString().padStart(2, '0');
+                    const seconds = (excedenteSeconds % 60).toString().padStart(2, '0');
+                    
+                    // Mostramos el tiempo extra como +MM:SS
+                    agregadoElement.textContent = `+${minutes}:${seconds}`;
+                    agregadoElement.style.display = 'inline';
+                    
+                } else {
+                    agregadoElement.style.display = 'none';
+                }
+                
+                // Guardar los datos actuales para la próxima comparación
+                previousData.local_goles = data.local_goles;
+                previousData.visitante_goles = data.visitante_goles;
+
+            } catch (error) {
+                // Silenciamos errores de red durante el polling
+            }
+        }
+
+        fetchAndUpdateMarcador();
+        setInterval(fetchAndUpdateMarcador, 500);
+    </script>
+</body>
+</html>

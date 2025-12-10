@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Controlador de Marcador OBS</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; background-color: #f4f4f4; }
+        input[type="text"], input[type="number"] { padding: 10px; margin: 5px; width: 250px; display: block; border: 1px solid #ccc; border-radius: 4px; }
+        button { padding: 10px 15px; margin: 5px; border: none; border-radius: 4px; color: white; cursor: pointer; font-weight: bold; }
+        button:hover { opacity: 0.9; }
+        h1 { color: #333; }
+        h2 { margin-top: 30px; border-bottom: 2px solid #38a169; padding-bottom: 5px; color: #38a169; }
+        hr { border: 0; height: 1px; background: #ccc; margin: 20px 0; }
+
+        #timer-controls button, #goal-controls button { width: auto; margin-right: 15px; }
+        .btn-start { background-color: #4CAF50; }
+        .btn-stop { background-color: #f44336; }
+        .btn-reset { background-color: #2196F3; }
+        .btn-submit { background-color: #007bff; width: 100%; margin-top: 20px;} 
+
+        .team-section { display: flex; gap: 40px; }
+        .team-section > div { flex: 1; }
+    </style>
+</head>
+<body>
+
+    <h1>🎮 Control de Infografía de Fútbol</h1>
+
+    <hr>
+    <h2>⏱️ Control de Tiempo Rápido</h2>
+    <div id="timer-controls" style="margin-bottom: 20px;">
+        <button type="button" onclick="sendTimerCommand('start')" class="btn-start">▶️ Iniciar Tiempo</button>
+        <button type="button" onclick="sendTimerCommand('stop')" class="btn-stop">⏸️ Detener Tiempo</button>
+        <button type="button" onclick="sendTimerCommand('reset')" class="btn-reset">🔄 Resetear Tiempo</button>
+    </div>
+    <hr>
+
+    <h2>⚽ Control Rápido de Goles</h2>
+    <div id="goal-controls" style="display: flex; justify-content: space-around; margin-bottom: 20px;">
+        <div style="text-align: center;">
+            <h3>Local</h3>
+            <button type="button" onclick="sendGoalCommand('local', 'add')" class="btn-start" style="width: 150px; margin-bottom: 10px;">+1 Gol Local</button>
+            <button type="button" onclick="sendGoalCommand('local', 'subtract')" class="btn-stop" style="width: 150px;">-1 Gol Local</button>
+        </div>
+        
+        <div style="text-align: center;">
+            <h3>Visitante</h3>
+            <button type="button" onclick="sendGoalCommand('visitante', 'add')" class="btn-start" style="width: 150px; margin-bottom: 10px;">+1 Gol Visitante</button>
+            <button type="button" onclick="sendGoalCommand('visitante', 'subtract')" class="btn-stop" style="width: 150px;">-1 Gol Visitante</button>
+        </div>
+    </div>
+    <hr>
+
+    <h2>🔄 Control Adicional</h2>
+    <div style="display: flex; gap: 10px; margin-bottom: 20px;">
+        <button type="button" onclick="swapTeams()" style="background-color: #ff9800;">🔄 Intercambiar Equipos (Swap)</button>
+        
+        <button type="button" onclick="setPeriod('1T')" class="btn-reset">1T</button>
+        <button type="button" onclick="setPeriod('MT')" style="background-color: #607d8b;">MT</button>
+        <button type="button" onclick="setPeriod('2T')" class="btn-reset">2T</button>
+        <button type="button" onclick="setPeriod('FINAL')" class="btn-stop">FINAL</button>
+    </div>
+    <hr>
+    
+    <form id="marcadorForm">
+        <h2>🛠️ Ajuste Manual (Logos, Nombres, Corrección)</h2>
+        <div class="team-section">
+            <div>
+                <h3>Local</h3>
+                <label for="local_nombre">Nombre Local:</label>
+                <input type="text" id="local_nombre" value="FC Barcelona">
+                <label for="local_siglas">Siglas Local:</label>
+                <input type="text" id="local_siglas" value="FCB">
+                <label for="local_logo">Archivo Logo (ej: fcb.png):</label>
+                <input type="text" id="local_logo" value="default_local.png">
+                <label for="local_goles">Goles Local:</label>
+                <input type="number" id="local_goles" value="0">
+            </div>
+            
+            <div>
+                <h3>Visitante</h3>
+                <label for="visitante_nombre">Nombre Visitante:</label>
+                <input type="text" id="visitante_nombre" value="Real Madrid">
+                <label for="visitante_siglas">Siglas Visitante:</label>
+                <input type="text" id="visitante_siglas" value="RMD">
+                <label for="visitante_logo">Archivo Logo (ej: rmd.png):</label>
+                <input type="text" id="visitante_logo" value="default_visitante.png">
+                <label for="visitante_goles">Goles Visitante:</label>
+                <input type="number" id="visitante_goles" value="0">
+            </div>
+        </div>
+
+        <h3 style="margin-top: 20px;">Otros Parámetros</h3>
+        <label for="periodo">Periodo (1T, MT, 2T, etc.):</label>
+        <input type="text" id="periodo" value="1T">
+        
+        <label for="tiempo">Tiempo (MM:SS) - Para corrección manual:</label>
+        <input type="text" id="tiempo" value="00:00" placeholder="Ej: 45:30">
+        
+        <label for="tiempo_agregado">Tiempo Agregado (Manual) - Solo usado si el reloj está detenido:</label>
+        <input type="number" id="tiempo_agregado" value="0">
+
+        <button type="submit" class="btn-submit">Actualizar Marcador Completo</button>
+    </form>
+
+    <script>
+        // --- 1. Lógica de Goles Rápidos ---
+        async function sendGoalCommand(team, operation) {
+            try {
+                const response = await fetch('/api/quick-goal-control', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ team: team, operation: operation }),
+                });
+
+                const result = await response.json();
+                
+                if (response.ok) {
+                    document.getElementById('local_goles').value = result.data.local_goles;
+                    document.getElementById('visitante_goles').value = result.data.visitante_goles;
+                }
+            } catch (error) {
+                console.error('Error de red al enviar comando de gol:', error);
+            }
+        }
+
+        // --- 2. Lógica de Control de Tiempo ---
+        async function sendTimerCommand(action) {
+            try {
+                const response = await fetch('/api/timer-control', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: action }),
+                });
+
+                const result = await response.json();
+
+                if (response.ok) {
+                    if (action === 'reset') {
+                         document.getElementById('tiempo').value = '00:00';
+                    }
+                }
+            } catch (error) {
+                console.error(`Error de red al enviar comando ${action}:`, error);
+            }
+        }
+
+        // --- 3. Lógica de Envío de Formulario Completo (Final) ---
+        document.getElementById('marcadorForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+
+            const tiempoInput = document.getElementById('tiempo');
+            const tiempoValue = tiempoInput.value;
+            
+            const data = {
+                local_nombre: document.getElementById('local_nombre').value,
+                local_siglas: document.getElementById('local_siglas').value,
+                local_logo: document.getElementById('local_logo').value, 
+                local_goles: parseInt(document.getElementById('local_goles').value || 0),
+                visitante_nombre: document.getElementById('visitante_nombre').value,
+                visitante_siglas: document.getElementById('visitante_siglas').value,
+                visitante_logo: document.getElementById('visitante_logo').value, 
+                visitante_goles: parseInt(document.getElementById('visitante_goles').value || 0),
+                tiempo_agregado: parseInt(document.getElementById('tiempo_agregado').value || 0),
+                periodo: document.getElementById('periodo').value
+            };
+            
+            const tiempoFueEditado = (tiempoValue && tiempoValue !== '00:00'); 
+
+            if (tiempoFueEditado) {
+                 data.tiempo = tiempoValue;
+            } 
+
+            try {
+                const response = await fetch('/api/actualizar-marcador', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data),
+                });
+
+                if (response.ok) {
+                    const result = await response.json();
+                    
+                    if (tiempoFueEditado) {
+                         tiempoInput.value = result.data.tiempo; 
+                    }
+                } else {
+                    alert('Error al actualizar el marcador.');
+                }
+            } catch (error) {
+                console.error('Error de red:', error);
+                alert('No se pudo conectar con el servidor.');
+            }
+        });
+
+        // --- 4. Lógica de Intercambiar Equipos (Swap) ---
+        async function swapTeams() {
+            try {
+                const response = await fetch('/api/swap-teams', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+
+                if (response.ok) {
+                    loadInitialData(); 
+                }
+            } catch (error) {
+                console.error('Error al intercambiar equipos:', error);
+            }
+        }
+        
+        // --- 5. Lógica para Control Rápido de Periodo ---
+        async function setPeriod(newPeriod) {
+            try {
+                const data = { periodo: newPeriod };
+                const response = await fetch('/api/actualizar-marcador', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data),
+                });
+
+                if (response.ok) {
+                    document.getElementById('periodo').value = newPeriod;
+                }
+            } catch (error) {
+                console.error('Error al actualizar periodo:', error);
+            }
+        }
+
+
+        // --- 6. Carga Inicial de Datos ---
+        async function loadInitialData() {
+            try {
+                const response = await fetch('/api/marcador-actual');
+                const data = await response.json();
+                
+                document.getElementById('tiempo').value = '00:00'; 
+                
+                document.getElementById('local_goles').value = data.local_goles || 0;
+                document.getElementById('visitante_goles').value = data.visitante_goles || 0;
+                document.getElementById('local_nombre').value = data.local_nombre || 'Equipo Local';
+                document.getElementById('local_siglas').value = data.local_siglas || 'EQL';
+                document.getElementById('local_logo').value = data.local_logo || 'default_local.png'; 
+                document.getElementById('visitante_nombre').value = data.visitante_nombre || 'Equipo Visitante';
+                document.getElementById('visitante_siglas').value = data.visitante_siglas || 'EQV';
+                document.getElementById('visitante_logo').value = data.visitante_logo || 'default_visitante.png'; 
+                document.getElementById('periodo').value = data.periodo || '1T';
+                document.getElementById('tiempo_agregado').value = data.tiempo_agregado || 0;
+
+            } catch (error) {
+                console.warn('No se pudieron cargar los datos iniciales del servidor.');
+            }
+        }
+        
+        loadInitialData();
+    </script>
+</body>
+</html>
